@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>VRTU · Season 7 Field Manual</title>
+<style>
+:root{--ink:#1b2333;--soft:#5d6677;--line:#d9dde5;--bg:#f6f7f9;--card:#fff;--lapis:#2f5aa8;--gold:#c99a2e}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:20px}
+.box{width:min(100%,380px);background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px 24px;box-shadow:0 10px 30px rgba(27,35,51,.08)}
+h1{font:700 26px/1.1 "Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:.3px;margin:0 0 4px}
+p{margin:0 0 18px;color:var(--soft);font-size:14.5px}
+label{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
+input[type=password]{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink)}
+input[type=password]:focus{outline:3px solid rgba(47,90,168,.25);border-color:var(--lapis)}
+.rm{display:flex;align-items:center;gap:8px;margin:12px 0 18px;font-size:14px;color:var(--soft)}
+button{width:100%;font:600 16px/1 inherit;font-family:inherit;padding:14px;border:0;border-radius:12px;background:var(--ink);color:#fff;cursor:pointer}
+button[disabled]{opacity:.6;cursor:wait}
+.err{color:#b3261e;font-size:14px;min-height:1.4em;margin-top:10px}
+.lang{display:flex;gap:6px;justify-content:center;margin-top:16px}.lang a{font-size:13px;color:var(--soft);text-decoration:none;padding:2px 6px;border-radius:6px}.lang a.on{background:var(--bg);color:var(--ink);font-weight:600}
+</style></head><body>
+<form class="box" id="f" autocomplete="off">
+ <h1>VRTU · Season 7</h1>
+ <p id="intro">Field Manual for VRTU members. Enter the alliance password to open it.</p>
+ <label for="pw" id="lpw">Password</label>
+ <input type="password" id="pw" required autofocus>
+ <label class="rm"><input type="checkbox" id="rm" checked> <span id="lrm">Remember me on this device</span></label>
+ <button id="go">Open the guide</button>
+ <div class="err" id="err" role="alert"></div>
+ <div class="lang" id="lang"></div>
+</form>
+<script>
+const T={en:['Field Manual for VRTU members. Enter the alliance password to open it.','Password','Remember me on this device','Open the guide','Unlocking…','Wrong password. Ask your R4s for the current one.','This browser can’t open the guide. Try a recent Chrome, Safari, Edge or Firefox.'],
+fr:['Manuel de terrain pour les membres de VRTU. Entre le mot de passe de l’alliance pour l’ouvrir.','Mot de passe','Se souvenir de moi sur cet appareil','Ouvrir le guide','Déverrouillage…','Mauvais mot de passe. Demande le mot de passe actuel à tes R4.','Ce navigateur ne peut pas ouvrir le guide. Essaie un Chrome, Safari, Edge ou Firefox récent.'],
+de:['Field Manual für VRTU-Mitglieder. Gib das Allianz-Passwort ein, um es zu öffnen.','Passwort','Auf diesem Gerät angemeldet bleiben','Guide öffnen','Wird entsperrt…','Falsches Passwort. Frag deine R4s nach dem aktuellen.','Dieser Browser kann den Guide nicht öffnen. Versuch ein aktuelles Chrome, Safari, Edge oder Firefox.'],
+it:['Manuale da campo per i membri VRTU. Inserisci la password dell’alleanza per aprirlo.','Password','Ricordami su questo dispositivo','Apri la guida','Sblocco…','Password errata. Chiedi ai tuoi R4 quella attuale.','Questo browser non può aprire la guida. Prova un Chrome, Safari, Edge o Firefox recente.'],
+ar:['دليل الميدان لأعضاء VRTU. أدخل كلمة مرور التحالف لفتحه.','كلمة المرور','تذكرني على هذا الجهاز','افتح الدليل','جارٍ الفتح…','كلمة مرور خاطئة. اطلب الحالية من R4.','هذا المتصفح لا يستطيع فتح الدليل. جرّب إصدارًا حديثًا من Chrome أو Safari أو Edge أو Firefox.']};
+let L='en';try{const s=localStorage.getItem('vrtu-s7-lang');if(T[s])L=s}catch(e){}
+const $=id=>document.getElementById(id);
+const paint=()=>{const t=T[L];document.documentElement.lang=L;document.documentElement.dir=L==='ar'?'rtl':'ltr';$('intro').textContent=t[0];$('lpw').textContent=t[1];$('lrm').textContent=t[2];$('go').textContent=t[3];
+ $('lang').innerHTML=Object.keys(T).map(k=>`<a href="#" data-l="${k}" class="${k===L?'on':''}">${k.toUpperCase()}</a>`).join('');
+ for(const a of $('lang').children)a.onclick=e=>{e.preventDefault();L=a.dataset.l;try{localStorage.setItem('vrtu-s7-lang',L)}catch(_){}paint()}};
+paint();
+const ok=('serviceWorker' in navigator)&&window.crypto&&crypto.subtle;
+if(!ok){$('err').textContent=T[L][6];$('go').disabled=true}
+let sw=null;
+const ready=ok?navigator.serviceWorker.register('sw.js',{scope:'./'}).then(()=>navigator.serviceWorker.ready).then(r=>{sw=r.active;return r}):Promise.reject();
+const open=()=>location.replace('app/'+(location.hash||''));
+/* already unlocked on this device? */
+ready.then(async()=>{const r=await fetch('app/index.html',{redirect:'manual',cache:'no-store'}).catch(()=>null);if(r&&r.ok&&r.headers.get('X-Vrtu'))open()}).catch(()=>{});
+navigator.serviceWorker&&navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.t==='ready'){if(e.data.ok)open();else{$('err').textContent=T[L][5];$('go').disabled=false;$('go').textContent=T[L][3]}}});
+$('f').onsubmit=async e=>{e.preventDefault();if(!ok)return;$('err').textContent='';$('go').disabled=true;$('go').textContent=T[L][4];
+ try{const cfg=await (await fetch('lock.json',{cache:'no-cache'})).json();const salt=new Uint8Array(cfg.salt.match(/../g).map(h=>parseInt(h,16)));
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode($('pw').value),'PBKDF2',false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:cfg.iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+  /* check the password locally before handing the key over */
+  const b=await (await fetch('enc/manifest.bin',{cache:'no-cache'})).arrayBuffer();
+  await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},key,b.slice(12));
+  await ready;(sw||navigator.serviceWorker.controller||(await navigator.serviceWorker.ready).active).postMessage({t:'key',key,exp:$('rm').checked?0:Date.now()+12*3600e3});
+ }catch(err){$('err').textContent=T[L][5];$('go').disabled=false;$('go').textContent=T[L][3]}};
+</script></body></html>
