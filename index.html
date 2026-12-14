@@ -51,7 +51,7 @@ $('f').onsubmit=async e=>{e.preventDefault();if(!ok)return;$('err').textContent=
   const base=await crypto.subtle.importKey('raw',new TextEncoder().encode($('pw').value),'PBKDF2',false,['deriveKey']);
   const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:cfg.iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
   /* check the password locally before handing the key over */
-  const b=await (await fetch('enc/manifest.bin',{cache:'no-cache'})).arrayBuffer();
+  const b=await (await fetch('manifest.bin',{cache:'no-cache'})).arrayBuffer();
   await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},key,b.slice(12));
   await ready;(sw||navigator.serviceWorker.controller||(await navigator.serviceWorker.ready).active).postMessage({t:'key',key,exp:$('rm').checked?0:Date.now()+12*3600e3});
  }catch(err){$('err').textContent=T[L][5];$('go').disabled=false;$('go').textContent=T[L][3]}};
