@@ -5,8 +5,10 @@ const put=async v=>{const d=await idb();return new Promise(r=>{const t=d.transac
 const get=async()=>{const d=await idb();return new Promise(r=>{const q=d.transaction(ST).objectStore(ST).get('key');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})};
 const del=async()=>{const d=await idb();return new Promise(r=>{const t=d.transaction(ST,'readwrite');t.objectStore(ST).delete('key');t.oncomplete=r})};
 const dec=async(buf,key)=>crypto.subtle.decrypt({name:'AES-GCM',iv:buf.slice(0,12)},key,buf.slice(12));
+/* the key is kept as raw bytes: Safari on iPhone can't pass or store a CryptoKey object inside a service worker */
+const imp=raw=>crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['decrypt']);
 async function load(){if(KEY&&MAN)return true;const s=await get();if(!s)return false;if(s.exp&&Date.now()>s.exp){await del();return false}
- try{const b=await (await fetch(BASE+'manifest.bin',{cache:'no-cache'})).arrayBuffer();MAN=JSON.parse(new TextDecoder().decode(await dec(b,s.key)));KEY=s.key;return true}catch(e){await del();KEY=MAN=null;return false}}
+ try{const k=s.raw?await imp(s.raw):s.key;const b=await (await fetch(BASE+'manifest.bin',{cache:'no-cache'})).arrayBuffer();MAN=JSON.parse(new TextDecoder().decode(await dec(b,k)));KEY=k;return true}catch(e){await del();KEY=MAN=null;return false}}
 /* encrypted files are bundled in packNN.bin; keep each pack per build version in the Cache API */
 async function pack(n){const id=`pack${String(n).padStart(2,'0')}.bin`,k=id+'@'+MAN.v;if(PK[k])return PK[k];
  return PK[k]=(async()=>{const c=await caches.open('vrtu-packs');const u=BASE+id+'?v='+MAN.v;let r=await c.match(u);
@@ -15,9 +17,10 @@ async function pack(n){const id=`pack${String(n).padStart(2,'0')}.bin`,k=id+'@'+
   return r.arrayBuffer()})().catch(e=>{delete PK[k];throw e})}
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+const reply=(e,msg)=>{const p=e.ports&&e.ports[0];if(p)p.postMessage(msg);else if(e.source)e.source.postMessage(msg)};
 self.addEventListener('message',e=>{const m=e.data||{};
- if(m.t==='key')e.waitUntil((async()=>{await put({key:m.key,exp:m.exp||0});KEY=MAN=null;const ok=await load();e.source&&e.source.postMessage({t:'ready',ok})})());
- if(m.t==='logout')e.waitUntil((async()=>{await del();KEY=MAN=null;e.source&&e.source.postMessage({t:'out'})})());});
+ if(m.t==='key')e.waitUntil((async()=>{let ok=false;try{await put({raw:m.raw,exp:m.exp||0});KEY=MAN=null;ok=await load()}catch(err){ok=false}reply(e,{t:'ready',ok})})());
+ if(m.t==='logout')e.waitUntil((async()=>{await del();KEY=MAN=null;reply(e,{t:'out'})})());});
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(!u.href.startsWith(BASE+'app/'))return;
  e.respondWith((async()=>{if(!(await load()))return Response.redirect(BASE,302);
   let p=decodeURIComponent(u.pathname.slice(new URL(BASE+'app/').pathname.length));if(p===''||p.endsWith('/'))p+='index.html';

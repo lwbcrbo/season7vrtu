@@ -48,11 +48,16 @@ ready.then(async()=>{const r=await fetch('app/index.html',{redirect:'manual',cac
 navigator.serviceWorker&&navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.t==='ready'){if(e.data.ok)open();else{$('err').textContent=T[L][5];$('go').disabled=false;$('go').textContent=T[L][3]}}});
 $('f').onsubmit=async e=>{e.preventDefault();if(!ok)return;$('err').textContent='';$('go').disabled=true;$('go').textContent=T[L][4];
  try{const cfg=await (await fetch('lock.json',{cache:'no-cache'})).json();const salt=new Uint8Array(cfg.salt.match(/../g).map(h=>parseInt(h,16)));
-  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode($('pw').value),'PBKDF2',false,['deriveKey']);
-  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:cfg.iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode($('pw').value),'PBKDF2',false,['deriveBits']);
+  const raw=await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:cfg.iter,hash:'SHA-256'},base,256);
+  const key=await crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['decrypt']);
   /* check the password locally before handing the key over */
   const b=await (await fetch('manifest.bin',{cache:'no-cache'})).arrayBuffer();
-  await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},key,b.slice(12));
-  await ready;(sw||navigator.serviceWorker.controller||(await navigator.serviceWorker.ready).active).postMessage({t:'key',key,exp:$('rm').checked?0:Date.now()+12*3600e3});
- }catch(err){$('err').textContent=T[L][5];$('go').disabled=false;$('go').textContent=T[L][3]}};
+  try{await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},key,b.slice(12))}catch(_){throw new Error('pw')}
+  await ready;const w=sw||navigator.serviceWorker.controller||(await navigator.serviceWorker.ready).active;
+  /* hand the key to the service worker as plain bytes, and wait for its answer on a private channel */
+  const res=await new Promise((done,fail)=>{const ch=new MessageChannel();const t=setTimeout(()=>fail(new Error('sw')),15000);
+   ch.port1.onmessage=ev=>{clearTimeout(t);done(ev.data)};w.postMessage({t:'key',raw,exp:$('rm').checked?0:Date.now()+12*3600e3},[ch.port2])});
+  if(res&&res.ok)open();else throw new Error('sw');
+ }catch(err){$('err').textContent=err&&err.message==='pw'?T[L][5]:T[L][6];$('go').disabled=false;$('go').textContent=T[L][3]}};
 </script></body></html>
